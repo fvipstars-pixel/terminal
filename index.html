@@ -94,7 +94,7 @@ S.push({id:"ETHUSDT.P",name:"Ethereum, бессрочный",src:"perp",sec:"ETH
 
 try{const sv=JSON.parse(localStorage.getItem("trm_list")||"null");if(Array.isArray(sv)&&sv.length&&sv.every(x=>x.id&&x.src&&x.sec))S=sv}catch(e){}
 const saveList=()=>{try{localStorage.setItem("trm_list",JSON.stringify(S))}catch(e){}};
-const TF_MOEX=[["1м","1m",60,3],["5м","5m",300,10],["15м","15m",900,30],["1ч","1h",3600,180],["Д","D","D",1100],["Н","W","W",3000],["М","M","M",7000]];
+const TF_MOEX=[["1м","1m",60,3],["5м","5m",300,10],["15м","15m",900,30],["1ч","1h",3600,180],["4ч","4h",14400,365],["Д","D","D",1100],["Н","W","W",3000],["М","M","M",7000]];
 const TF_CRYPTO=[["1м","1m"],["5м","5m"],["15м","15m"],["1ч","1h"],["4ч","4h"],["Д","D"],["Н","W"],["М","M"]];
 
 // ---------- Состояние ----------
@@ -139,6 +139,25 @@ const chart=klinecharts.init("chart");
 chart.setStyles("dark");
 chart.setStyles({grid:{horizontal:{color:"#1f2330"},vertical:{color:"#1f2330"}},candle:{type:st.type}});
 chart.setTimezone("Europe/Moscow");
+
+// Масштаб по шкале цены (справа): мышью работает сразу, на телефоне переводим касания в события мыши.
+// Двойной тап по шкале (или двойной клик мышью) — вернуть автомасштаб.
+(function(){
+  const el=chart.getDom("candle_pane","yAxis");if(!el)return;
+  el.style.touchAction="none";
+  let active=false,lastTap=0;
+  const fire=(type,e)=>el.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY,screenX:e.screenX,screenY:e.screenY,button:0,buttons:type==="mouseup"?0:1,view:window}));
+  ["touchstart","touchmove","touchend"].forEach(n=>el.addEventListener(n,e=>e.stopPropagation(),{passive:false}));
+  el.addEventListener("pointerdown",e=>{
+    if(e.pointerType==="mouse")return;
+    const now=Date.now();if(now-lastTap<350){chart.setStyles({yAxis:{type:"normal"}});lastTap=0;e.preventDefault();return}
+    lastTap=now;active=true;try{el.setPointerCapture(e.pointerId)}catch(x){}
+    fire("mousedown",e);e.preventDefault();
+  });
+  el.addEventListener("pointermove",e=>{if(active&&e.pointerType!=="mouse"){fire("mousemove",e);e.preventDefault()}});
+  const end=e=>{if(active){active=false;fire("mouseup",e)}};
+  el.addEventListener("pointerup",end);el.addEventListener("pointercancel",end);
+})();
 const panes={}; // имя индикатора -> id панели
 const IND_OVER=["MA","EMA","BOLL","SAR"];
 const IND_SUB=["VOL","MACD","RSI","KDJ","CCI","OBV","WR","DMI","TRIX","ROC","MTM","AO"];
@@ -163,7 +182,7 @@ async function load(){
     if(!data.length){loadErr=true;status("Нет данных по этому инструменту/таймфрейму",true);chart.applyNewData([]);return}
     const p=data[data.length-1].close;
     curPrec=s.src==="perp"?2:prec(p);chart.setPriceVolumePrecision(curPrec,0);
-    chart.applyNewData(data);
+    chart.applyNewData(data);chart.setStyles({yAxis:{type:"normal"}}); // сброс ручного масштаба по цене
     lastBar=data[data.length-1];prevClose=data.length>1?data[data.length-2].close:null;
     showPx();status("");
   }catch(e){

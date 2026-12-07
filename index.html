@@ -40,7 +40,20 @@ button:hover{background:#2a2e39}button.on{background:#2a3a63;color:#fff}
 #sugg{position:absolute;left:8px;right:8px;bottom:54px;background:#2a2e39;border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px #000a;display:none;max-height:260px;overflow:auto;z-index:30}
 #sugg div{padding:7px 10px;cursor:pointer;display:flex;flex-direction:column}#sugg div:hover{background:#2a3a63}#sugg small{color:var(--mut)}#sugg .no{color:var(--mut);cursor:default}
 .it{position:relative}.it .rm{display:none;position:absolute;right:8px;top:8px;color:var(--mut);padding:0 5px;border-radius:3px}.it:hover .rm{display:block}.it:hover .p{visibility:hidden}.it .rm:hover{background:#3a3f4d;color:#ef5350}
-@media(max-width:800px){#app{grid-template-columns:40px 1fr;grid-template-rows:44px 1fr 200px}#top{grid-column:1/3;overflow-x:auto}#wl{grid-column:1/3;border-left:0;border-top:1px solid var(--line)}#top .nm{display:none}#ind{left:50px}}
+@media(max-width:800px){
+#app{grid-template-columns:42px 1fr;grid-template-rows:auto 1fr 130px;height:100vh;height:100dvh}
+#top{grid-column:1/3;height:auto;flex-wrap:wrap;row-gap:4px;padding:6px 8px;overflow:visible}
+#top .nm,#top .sep{display:none}
+#tfs{order:10;flex:1 1 100%;display:flex;gap:2px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+#tfs button{flex:0 0 auto;padding:9px 13px;font-size:14px}
+#top button,#top label{flex:0 0 auto}
+#top input{font-size:16px}
+#top input#dep{width:96px}#top input#rsk{width:70px}#top label{font-size:12px}
+#top button{padding:6px 7px}
+#wl{grid-column:1/3;border-left:0;border-top:1px solid var(--line)}
+#ind{position:fixed;left:50px;top:100px;max-height:60vh;overflow:auto}
+#tools button{width:36px;height:36px}
+}
 </style>
 </head>
 <body>

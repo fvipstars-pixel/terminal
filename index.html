@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Мой терминал — графики MOEX</title>
+<style>
+:root{--bg:#131722;--panel:#1e222d;--line:#2a2e39;--tx:#d1d4dc;--mut:#787b86;--acc:#2962ff;--up:#26a69a;--dn:#ef5350}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:13px Aptos,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#app{display:grid;grid-template-columns:44px 1fr 250px;grid-template-rows:44px 1fr;height:100vh}
+#top{grid-column:1/4;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line);position:relative}
+#top .sym{font-weight:700;font-size:15px;margin-right:2px}
+#top .nm{color:var(--mut);margin-right:8px;white-space:nowrap}
+#top .px{font-weight:700;font-size:15px;margin-left:4px}
+#top label{display:flex;align-items:center;gap:5px;color:var(--mut);white-space:nowrap}
+#top input{width:105px;padding:5px 7px;background:var(--bg);border:1px solid var(--line);border-radius:4px;color:var(--tx);font:inherit}
+#top input#rsk{width:90px}
+.sep{width:1px;height:22px;background:var(--line);margin:0 6px}
+button{background:transparent;border:0;color:var(--tx);cursor:pointer;font:inherit;padding:6px 8px;border-radius:4px}
+button:hover{background:#2a2e39}button.on{background:#2a3a63;color:#fff}
+#tools{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding-top:6px;gap:2px;overflow:auto}
+#tools button{width:34px;height:34px;padding:0;font-size:16px}
+#chartwrap{position:relative;min-width:0;min-height:0}
+#chart{position:absolute;inset:0}
+#status{position:absolute;left:12px;bottom:10px;z-index:5;font-size:12px;color:var(--mut);background:rgba(19,23,34,.85);padding:4px 8px;border-radius:4px;max-width:70%}
+#status.err{color:#ff8a80}
+#wl{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#wl input{margin:8px;padding:7px 9px;background:var(--bg);border:1px solid var(--line);border-radius:5px;color:var(--tx);font:inherit}
+#list{overflow:auto;flex:1}
+.it{display:grid;grid-template-columns:1fr auto;padding:7px 12px;cursor:pointer;border-left:3px solid transparent}
+.it:hover{background:#262b38}.it.on{background:#2a3a63;border-left-color:var(--acc)}
+.it b{font-weight:600}.it small{color:var(--mut);grid-column:1}.it .p{text-align:right}.it .c{text-align:right;font-size:12px;grid-column:2}
+.up{color:var(--up)}.dn{color:var(--dn)}
+#ind{position:absolute;top:44px;left:260px;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px;display:none;grid-template-columns:repeat(2,150px);gap:2px 10px;box-shadow:0 8px 24px #0008}
+#ind.show{display:grid}#ind h4{grid-column:1/3;margin:6px 4px 2px;color:var(--mut);font-weight:600;font-size:11px;text-transform:uppercase}
+#ind label{display:flex;gap:6px;align-items:center;padding:4px;border-radius:4px;cursor:pointer}#ind label:hover{background:#2a2e39}
+#wl{position:relative}
+#addbox{padding:8px;border-top:1px solid var(--line)}#addbox input{margin:0;width:100%}
+#sugg{position:absolute;left:8px;right:8px;bottom:54px;background:#2a2e39;border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px #000a;display:none;max-height:260px;overflow:auto;z-index:30}
+#sugg div{padding:7px 10px;cursor:pointer;display:flex;flex-direction:column}#sugg div:hover{background:#2a3a63}#sugg small{color:var(--mut)}#sugg .no{color:var(--mut);cursor:default}
+.it{position:relative}.it .rm{display:none;position:absolute;right:8px;top:8px;color:var(--mut);padding:0 5px;border-radius:3px}.it:hover .rm{display:block}.it:hover .p{visibility:hidden}.it .rm:hover{background:#3a3f4d;color:#ef5350}
+@media(max-width:800px){#app{grid-template-columns:40px 1fr;grid-template-rows:44px 1fr 200px}#top{grid-column:1/3;overflow-x:auto}#wl{grid-column:1/3;border-left:0;border-top:1px solid var(--line)}#top .nm{display:none}#ind{left:50px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <span class="sym" id="tSym">—</span><span class="nm" id="tNm"></span><span class="px" id="tPx"></span>
+    <span class="sep"></span>
+    <span id="tfs"></span>
+    <span class="sep"></span>
+    <button id="bInd">ƒ Индикаторы</button>
+    <button id="bType" title="Тип графика">Свечи</button>
+    <button id="bDel" title="Удалить выбранный рисунок (Delete)" style="display:none;color:#ef5350">✕ Удалить выбранное</button>
+    <button id="bClr" title="Удалить все рисунки">🗑 Очистить всё</button>
+    <span class="sep"></span>
+    <label title="Сумма депозита для расчёта позиций Лонг/Шорт">Депозит <input id="dep" inputmode="decimal"></label>
+    <label title="Какую долю депозита вы готовы потерять при стопе. Пусто — в позицию идёт весь депозит">Риск, % <input id="rsk" inputmode="decimal" placeholder="весь депозит"></label>
+  </div>
+  <div id="tools"></div>
+  <div id="chartwrap"><div id="chart"></div><div id="status">Загрузка…</div></div>
+  <div id="wl"><input id="q" placeholder="Поиск тикера"><div id="list"></div><div id="addbox"><input id="addq" placeholder="＋ Добавить тикер: GMKN, SOLUSDT…" autocomplete="off"></div><div id="sugg"></div></div>
+  <div id="ind"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/klinecharts@9.8.10/dist/umd/klinecharts.min.js"></script>
+<script>
+// ---------- Список инструментов ----------
+// src: moex (акции TQBR), fx (валюта MOEX), perp (бессрочные контракты крипты)
+let S=[
+ ["SBER","Сбербанк"],["GAZP","Газпром"],["LKOH","ЛУКОЙЛ"],["YDEX","Яндекс"],["T","Т-Технологии"],["VTBR","Банк ВТБ"],
+ ["MOEX","Московская Биржа"],["OZON","Озон"],["VKCO","VK"],["X5","ИКС 5"],["MGNT","Магнит"],["RAGR","Русагро"],
+ ["TATN","Татнефть"],["SIBN","Газпром нефть"],["NVTK","НОВАТЭК"],["CHMF","Северсталь"],["MTLR","Мечел"],["RUAL","РУСАЛ"],
+ ["PIKK","ПИК"],["SMLT","Самолёт"],["SGZH","Сегежа"],["AFLT","Аэрофлот"],["HYDR","РусГидро"],["OGKB","ОГК-2"],
+ ["ELFV","ЭЛ5-Энерго"],["UWGN","НПК ОВК"]
+].map(([id,name])=>({id,name,src:"moex",sec:id}));
+S.push({id:"USDRUB",name:"Доллар США / рубль",src:"fx",sec:"USD000UTSTOM"});
+S.push({id:"BTCUSDT.P",name:"Bitcoin, бессрочный",src:"perp",sec:"BTCUSDT"});
+S.push({id:"ETHUSDT.P",name:"Ethereum, бессрочный",src:"perp",sec:"ETHUSDT"});
+
+try{const sv=JSON.parse(localStorage.getItem("trm_list")||"null");if(Array.isArray(sv)&&sv.length&&sv.every(x=>x.id&&x.src&&x.sec))S=sv}catch(e){}
+const saveList=()=>{try{localStorage.setItem("trm_list",JSON.stringify(S))}catch(e){}};
+const TF_MOEX=[["1м","1m",60,3],["5м","5m",300,10],["15м","15m",900,30],["1ч","1h",3600,180],["Д","D","D",1100],["Н","W","W",3000],["М","M","M",7000]];
+const TF_CRYPTO=[["1м","1m"],["5м","5m"],["15м","15m"],["1ч","1h"],["4ч","4h"],["Д","D"],["Н","W"],["М","M"]];
+
+// ---------- Состояние ----------
+let st={sym:"SBER",tf:"D",type:"candle_solid",ind:["VOL","MA"]};
+try{Object.assign(st,JSON.parse(localStorage.getItem("trm")||"{}"))}catch(e){}
+const save=()=>{try{localStorage.setItem("trm",JSON.stringify(st))}catch(e){}};
+const cur=()=>S.find(s=>s.id===st.sym)||S[0];
+const $=id=>document.getElementById(id);
+
+// ---------- Данные ----------
+const pad=n=>String(n).padStart(2,"0");
+const dstr=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const j=async u=>{
+  for(let i=0;i<4;i++){
+    const r=await fetch(u);
+    if(r.status===429){await sleep(1500*(i+1));continue}
+    if(!r.ok)throw new Error(r.status);
+    return r.json();
+  }
+  throw new Error("429 слишком частые запросы");
+};
+// Данные акций и валюты: открытый API брокера Алор (MOEX), без ключей и регистрации
+const alorSym=s=>s.src==="fx"?s.sec:s.id;
+async function moexCandles(s,tf,recent){
+  const t=TF_MOEX.find(x=>x[1]===tf)||TF_MOEX[4];
+  const to=Math.floor(Date.now()/1000);
+  const from=to-86400*(recent?(typeof t[2]==="number"?2:10):t[3]);
+  const r=await j(`https://api.alor.ru/md/v2/history?symbol=${alorSym(s)}&exchange=MOEX&tf=${t[2]}&from=${from}&to=${to}`);
+  return (r.history||[]).map(x=>({timestamp:x.time*1000,open:x.open,high:x.high,low:x.low,close:x.close,volume:x.volume}));
+}
+async function perpCandles(s,tf,recent){
+  const lim=recent?3:1000;
+  const m={"1m":"1","5m":"5","15m":"15","1h":"60","4h":"240","D":"D","W":"W","M":"M"}[tf];
+  const r=await j(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${s.sec}&interval=${m}&limit=${lim}`);
+  return r.result.list.reverse().map(k=>({timestamp:+k[0],open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]}));
+}
+const getCandles=(s,tf,recent)=>s.src==="perp"?perpCandles(s,tf,recent):moexCandles(s,tf,recent);
+
+// ---------- График ----------
+const chart=klinecharts.init("chart");
+chart.setStyles("dark");
+chart.setStyles({grid:{horizontal:{color:"#1f2330"},vertical:{color:"#1f2330"}},candle:{type:st.type}});
+chart.setTimezone("Europe/Moscow");
+const panes={}; // имя индикатора -> id панели
+const IND_OVER=["MA","EMA","BOLL","SAR"];
+const IND_SUB=["VOL","MACD","RSI","KDJ","CCI","OBV","WR","DMI","TRIX","ROC","MTM","AO"];
+function setInd(name,on){
+  if(on&&!panes[name]){
+    if(IND_OVER.includes(name)){chart.createIndicator(name,true,{id:"candle_pane"});panes[name]="candle_pane"}
+    else panes[name]=chart.createIndicator(name,false,{height:name==="VOL"?90:130});
+  }else if(!on&&panes[name]){chart.removeIndicator(panes[name],name);delete panes[name]}
+}
+function status(t,err){const e=$("status");e.textContent=t||"";e.className=err?"err":"";e.style.display=t?"block":"none"}
+let curPrec=2,loadErr=false;
+function prec(p){return p>=10?2:p>=1?3:4}
+
+let loadId=0,lastBar=null,prevClose=null;
+async function load(){
+  const id=++loadId,s=cur();
+  $("tSym").textContent=s.id;$("tNm").textContent=s.name;$("tPx").textContent="";
+  loadErr=false;status("Загрузка данных…");
+  try{
+    const data=await getCandles(s,st.tf,false);
+    if(id!==loadId)return;
+    if(!data.length){loadErr=true;status("Нет данных по этому инструменту/таймфрейму",true);chart.applyNewData([]);return}
+    const p=data[data.length-1].close;
+    curPrec=s.src==="perp"?2:prec(p);chart.setPriceVolumePrecision(curPrec,0);
+    chart.applyNewData(data);
+    lastBar=data[data.length-1];prevClose=data.length>1?data[data.length-2].close:null;
+    showPx();status("");
+  }catch(e){
+    if(id!==loadId)return;
+    loadErr=true;status("Не удалось загрузить данные ("+e.message+"). Проверьте интернет/блокировки.",true);
+  }
+}
+function showPx(){
+  if(!lastBar)return;
+  const el=$("tPx");el.textContent=lastBar.close.toLocaleString("ru-RU",{maximumFractionDigits:6});
+  el.className="px "+(prevClose!=null&&lastBar.close>=prevClose?"up":"dn");
+}
+async function tick(){
+  const s=cur(),id=loadId;
+  try{
+    const d=await getCandles(s,st.tf,true);
+    if(id!==loadId||!d.length)return;
+    d.forEach(b=>chart.updateData(b));
+    const b=d[d.length-1];
+    if(lastBar&&b.timestamp>lastBar.timestamp)prevClose=lastBar.close;
+    lastBar=b;showPx();
+  }catch(e){}
+}
+setInterval(tick,10000);
+
+// ---------- Интерфейс ----------
+function renderTf(){
+  const s=cur(),list=s.src==="perp"?TF_CRYPTO:TF_MOEX;
+  if(!list.some(x=>x[1]===st.tf))st.tf="D";
+  $("tfs").innerHTML="";
+  list.forEach(([lab,key])=>{const b=document.createElement("button");b.textContent=lab;if(key===st.tf)b.className="on";
+    b.onclick=()=>{st.tf=key;save();renderTf();load()};$("tfs").appendChild(b)});
+}
+function select(id){st.sym=id;save();renderTf();renderList();load();loadQuotes()}
+
+const quotes={};let bybitList=[];
+function renderList(){
+  const f=$("q").value.trim().toLowerCase(),l=$("list");l.innerHTML="";
+  S.filter(s=>!f||(s.id+s.name).toLowerCase().includes(f)).forEach(s=>{
+    const q=quotes[s.id],d=document.createElement("div");d.className="it"+(s.id===st.sym?" on":"");
+    const c=q&&q.c!=null?q.c:null;
+    d.innerHTML=`<b>${s.id}</b><span class="p">${q&&q.p!=null?q.p.toLocaleString("ru-RU",{maximumFractionDigits:6}):""}</span><small>${s.name}</small><span class="c ${c==null?"":c>=0?"up":"dn"}">${c==null?"":(c>=0?"+":"")+c.toFixed(2)+"%"}</span>`;
+    const rm=document.createElement("span");rm.className="rm";rm.textContent="✕";rm.title="Убрать из списка";
+    rm.onclick=ev=>{ev.stopPropagation();if(S.length<2)return;S=S.filter(x=>x.id!==s.id);saveList();if(st.sym===s.id)select(S[0].id);else renderList()};
+    d.appendChild(rm);d.onclick=()=>select(s.id);l.appendChild(d);
+  });
+}
+async function loadQuotes(){
+  try{
+    const sy=S.filter(s=>s.src!=="perp").map(s=>"MOEX:"+alorSym(s)).join(",");
+    const r=await j("https://api.alor.ru/md/v2/Securities/"+sy+"/quotes");
+    r.forEach(q=>{const s=S.find(x=>x.src!=="perp"&&alorSym(x)===q.symbol);if(s)quotes[s.id]={p:q.last_price,c:q.change_percent}});
+  }catch(e){}
+  try{
+    const r=await j("https://api.bybit.com/v5/market/tickers?category=linear");bybitList=r.result.list;
+    S.filter(s=>s.src==="perp").forEach(s=>{const t=r.result.list.find(x=>x.symbol===s.sec);if(t)quotes[s.id]={p:+t.lastPrice,c:+t.price24hPcnt*100}});
+  }catch(e){}
+  renderList();
+}
+$("q").oninput=renderList;
+setInterval(loadQuotes,15000);
+
+// индикаторы
+(function(){
+  const box=$("ind");let h='<h4>На графике</h4>';
+  IND_OVER.forEach(n=>h+=`<label><input type="checkbox" data-n="${n}"> ${n}</label>`);
+  h+='<h4>Отдельные панели</h4>';
+  IND_SUB.forEach(n=>h+=`<label><input type="checkbox" data-n="${n}"> ${n}</label>`);
+  box.innerHTML=h;
+  box.querySelectorAll("input").forEach(c=>{
+    c.checked=st.ind.includes(c.dataset.n);
+    c.onchange=()=>{setInd(c.dataset.n,c.checked);st.ind=Object.keys(panes);save()};
+  });
+  $("bInd").onclick=e=>{e.stopPropagation();box.classList.toggle("show")};
+  document.addEventListener("click",e=>{if(!box.contains(e.target))box.classList.remove("show")});
+})();
+st.ind.forEach(n=>setInd(n,true));
+
+// тип графика
+const TYPES=[["candle_solid","Свечи"],["candle_stroke","Полые свечи"],["ohlc","Бары"],["area","Область"]];
+function applyType(){chart.setStyles({candle:{type:st.type}});$("bType").textContent=TYPES.find(t=>t[0]===st.type)[1]}
+$("bType").onclick=()=>{const i=TYPES.findIndex(t=>t[0]===st.type);st.type=TYPES[(i+1)%TYPES.length][0];save();applyType()};
+applyType();
+$("bClr").onclick=()=>{chart.removeOverlay();selId=null;showDel()};
+
+// ---------- Рисование ----------
+let selId=null,hintT=null;
+function hint(t){status(t);clearTimeout(hintT);hintT=setTimeout(()=>{if(!loadErr)status("")},6000)}
+function removeOv(id){if(id==null)return;chart.removeOverlay({id});if(selId===id)selId=null;showDel()}
+function showDel(){$("bDel").style.display=selId?"":"none"}
+
+const num=v=>{const n=parseFloat(String(v).replace(/\s/g,"").replace(",","."));return isFinite(n)?n:0};
+let acct={dep:1000000,risk:""};
+try{Object.assign(acct,JSON.parse(localStorage.getItem("trm_acct")||"{}"))}catch(e){}
+$("dep").value=acct.dep?Number(acct.dep).toLocaleString("ru-RU"):"";$("rsk").value=acct.risk;
+function acctChanged(){acct.dep=num($("dep").value);acct.risk=$("rsk").value.trim();try{localStorage.setItem("trm_acct",JSON.stringify(acct))}catch(e){}chart.resize()}
+$("dep").oninput=acctChanged;$("rsk").oninput=acctChanged;
+$("dep").onblur=()=>{$("dep").value=acct.dep?acct.dep.toLocaleString("ru-RU"):""};
+const cur$=()=>cur().src==="perp"?" $":" ₽";
+const money=(v,d)=>{const x=Math.abs(v).toLocaleString("ru-RU",{maximumFractionDigits:d||0,minimumFractionDigits:d||0});return(v<0?"−":"+")+x+cur$()};
+const sum=(v,d)=>v.toLocaleString("ru-RU",{maximumFractionDigits:d||0,minimumFractionDigits:d||0})+cur$();
+
+// Позиция Лонг/Шорт (как в TradingView): вход, цель, стоп и соотношение риск/прибыль
+["longPosition","shortPosition"].forEach(name=>{
+  klinecharts.registerOverlay({
+    name,totalStep:2,needDefaultPointFigure:true,needDefaultXAxisFigure:true,needDefaultYAxisFigure:true,
+    createPointFigures:({overlay,coordinates})=>{
+      if(coordinates.length<3||overlay.points.length<3)return [];
+      const [c0,c1,c2]=coordinates,[p0,p1,p2]=overlay.points;
+      const e=p0.value,t=p1.value,s=p2.value;
+      const x0=Math.min(c0.x,c1.x),x1=Math.max(c0.x,c1.x),w=Math.max(x1-x0,1),xm=x0+w/2;
+      const f=v=>v.toFixed(curPrec);
+      const pc=v=>(v>=0?"+":"")+v.toFixed(2)+"%";
+      const tp=(t-e)/e*100,sp=(s-e)/e*100;
+      const reward=Math.abs(t-e),risk=Math.abs(e-s),rr=risk>0?reward/risk:0;
+      // расчёт позиции по депозиту
+      const long=name==="longPosition",dir=long?1:-1,dep=num(acct.dep),rp=num(acct.risk);
+      const frac=cur().src==="perp";let qty=0,capped=false;
+      if(dep>0&&e>0){
+        qty=rp>0&&risk>0?(dep*rp/100)/risk:dep/e;
+        if(qty*e>dep){qty=dep/e;capped=rp>0}
+        qty=frac?Math.floor(qty*1e4)/1e4:Math.floor(qty);
+      }
+      const pnlT=(t-e)*dir*qty,pnlS=(s-e)*dir*qty,d2=frac?2:0;
+      const tMoney=qty>0?` · ${money(pnlT,d2)} → ${sum(dep+pnlT,d2)}`:"",sMoney=qty>0?` · ${money(pnlS,d2)} → ${sum(dep+pnlS,d2)}`:"";
+      const eInfo=qty>0?` · ${qty.toLocaleString("ru-RU")} шт на ${sum(qty*e,d2)}${capped?" (макс. по депозиту)":""}`:"";
+      const lbl=(x,y,text,bg,base)=>({type:"text",attrs:{x,y,text,align:"center",baseline:base},
+        styles:{style:"fill",color:"#fff",size:12,backgroundColor:bg,borderRadius:3,paddingLeft:7,paddingRight:7,paddingTop:4,paddingBottom:4}});
+      const tUp=c1.y<=c0.y, sUp=c2.y<=c0.y;
+      return [
+        {type:"rect",attrs:{x:x0,y:Math.min(c0.y,c1.y),width:w,height:Math.max(Math.abs(c1.y-c0.y),1)},styles:{style:"fill",color:"rgba(38,166,154,0.22)"}},
+        {type:"rect",attrs:{x:x0,y:Math.min(c0.y,c2.y),width:w,height:Math.max(Math.abs(c2.y-c0.y),1)},styles:{style:"fill",color:"rgba(239,83,80,0.22)"}},
+        {type:"line",attrs:{coordinates:[{x:x0,y:c0.y},{x:x1,y:c0.y}]},styles:{color:"#b2b5be",size:1}},
+        {type:"line",attrs:{coordinates:[{x:x0,y:c1.y},{x:x1,y:c1.y}]},styles:{color:"#26a69a",size:1}},
+        {type:"line",attrs:{coordinates:[{x:x0,y:c2.y},{x:x1,y:c2.y}]},styles:{color:"#ef5350",size:1}},
+        lbl(xm,c1.y+(tUp?-8:8),`Цель: ${f(t)} (${pc(tp)})${tMoney}`,"#26a69a",tUp?"bottom":"top"),
+        lbl(xm,c2.y+(sUp?-8:8),`Стоп: ${f(s)} (${pc(sp)})${sMoney}`,"#ef5350",sUp?"bottom":"top"),
+        lbl(xm,c0.y,`${name==="longPosition"?"Лонг":"Шорт"} · вход ${f(e)} · риск/прибыль ${rr.toFixed(2)}${eInfo}`,"#363a45","middle")
+      ];
+    },
+    performEventPressedMove:({points,performPointIndex,performPoint})=>{
+      if(points.length<3)return;
+      if(performPointIndex===1){points[2].dataIndex=performPoint.dataIndex;points[2].timestamp=performPoint.timestamp}
+      if(performPointIndex===2){points[2].dataIndex=points[1].dataIndex;points[2].timestamp=points[1].timestamp}
+    }
+  });
+});
+
+function draw(name){
+  const o={name,
+    onSelected:e=>{selId=e.overlay.id;showDel();return true},
+    onDeselected:()=>{selId=null;showDel();return true},
+    onRightClick:e=>{removeOv(e.overlay.id);return true},
+    onRemoved:()=>{selId=null;showDel();return true}};
+  if(name.endsWith("Position")){
+    o.onDrawEnd=({overlay})=>{
+      const p0=overlay.points[0],e=p0.value,lg=name==="longPosition",di=p0.dataIndex+20;
+      chart.overrideOverlay({id:overlay.id,points:[p0,{dataIndex:di,value:e*(lg?1.04:0.96)},{dataIndex:di,value:e*(lg?0.98:1.02)}]});
+      return true;
+    };
+  }
+  chart.createOverlay(o);
+  hint(name.endsWith("Position")?"Кликните на графике — появится позиция. Тяните за маркеры: цель, стоп, ширина. Удалить: ПКМ или Delete.":"Ставьте точки кликами. Удалить рисунок: клик по нему → Delete, либо ПКМ.");
+}
+$("chart").addEventListener("contextmenu",e=>e.preventDefault());
+document.addEventListener("keydown",e=>{
+  if((e.key==="Delete"||e.key==="Backspace")&&selId!=null&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();removeOv(selId)}
+});
+$("bDel").onclick=()=>removeOv(selId);
+
+const TOOLS=[["longPosition","▲","Лонг: цель, стоп и соотношение риск/прибыль","#26a69a"],["shortPosition","▼","Шорт: цель, стоп и соотношение риск/прибыль","#ef5350"],
+ ["straightLine","╱","Линия тренда (прямая)"],["segment","⁄","Отрезок"],["rayLine","↗","Луч"],
+ ["horizontalStraightLine","─","Горизонтальная линия"],["horizontalRayLine","⇥","Горизонтальный луч"],["verticalStraightLine","│","Вертикальная линия"],
+ ["priceLine","₽","Линия цены"],["parallelStraightLine","⫽","Параллельный канал"],["priceChannelLine","≋","Ценовой канал"],
+ ["fibonacciLine","Fib","Уровни Фибоначчи"],["simpleAnnotation","💬","Заметка"],["simpleTag","🏷","Метка"]];
+TOOLS.forEach(([n,ic,t,col])=>{const b=document.createElement("button");b.textContent=ic;b.title=t;if(ic==="Fib")b.style.fontSize="11px";if(col)b.style.color=col;
+  b.onclick=()=>draw(n);$("tools").appendChild(b)});
+
+
+// ---------- Добавление тикера ----------
+const addq=$("addq"),sugg=$("sugg");let addT=null,found=[];
+function addSymbol(it){
+  if(!S.some(s=>s.id===it.id))S.push(it);
+  saveList();sugg.style.display="none";addq.value="";select(it.id);
+  setTimeout(()=>{const el=$("list").querySelector(".on");if(el)el.scrollIntoView({block:"nearest"})},50);
+}
+async function findSymbols(q){
+  const Q=q.trim();if(!Q)return[];const res=[];
+  try{
+    const r=await j(`https://api.alor.ru/md/v2/Securities?query=${encodeURIComponent(Q)}&exchange=MOEX&limit=12`);
+    const seen=new Set();
+    r.filter(x=>x.board===x.primary_board||true).forEach(x=>{if(seen.has(x.symbol))return;seen.add(x.symbol);
+      res.push({id:x.symbol,name:x.description||x.shortname||"",src:"moex",sec:x.symbol,sub:(x.type==="CS"||x.type==="PS"?"акция":x.type==="MF"?"фонд":x.board==="RFUD"?"фьючерс":x.type||"")+" · MOEX"})});
+  }catch(e){}
+  const U=Q.toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(U.length>=2){
+    if(!bybitList.length){try{bybitList=(await j("https://api.bybit.com/v5/market/tickers?category=linear")).result.list}catch(e){}}
+    bybitList.filter(t=>t.symbol.endsWith("USDT")&&t.symbol.startsWith(U)).slice(0,4).forEach(t=>
+      res.push({id:t.symbol+".P",name:t.symbol.replace("USDT","")+", бессрочный контракт",src:"perp",sec:t.symbol,sub:"крипта · Bybit"}));
+  }
+  const ex=U;res.sort((a,b)=>(b.sec===ex)-(a.sec===ex));
+  return res.slice(0,8);
+}
+function showSugg(list,msg){
+  sugg.innerHTML="";sugg.style.display="block";
+  if(!list.length){const d=document.createElement("div");d.className="no";d.textContent=msg||"Ничего не найдено";sugg.appendChild(d);return}
+  list.forEach(it=>{const d=document.createElement("div");d.innerHTML=`<b>${it.id}</b><small>${it.name} · ${it.sub}</small>`;d.onclick=()=>addSymbol(it);sugg.appendChild(d)});
+}
+async function runSearch(){
+  const q=addq.value;if(!q.trim()){sugg.style.display="none";return}
+  showSugg([],"Ищу…");found=await findSymbols(q);if(addq.value===q)showSugg(found);
+}
+addq.oninput=()=>{clearTimeout(addT);addT=setTimeout(runSearch,450)};
+addq.onkeydown=async e=>{
+  if(e.key==="Enter"){clearTimeout(addT);if(!found.length||addq.dataset.q!==addq.value){found=await findSymbols(addq.value);addq.dataset.q=addq.value}
+    if(found.length)addSymbol(found[0]);else showSugg([])}
+  if(e.key==="Escape"){sugg.style.display="none"}
+};
+document.addEventListener("click",e=>{if(!sugg.contains(e.target)&&e.target!==addq)sugg.style.display="none"});
+window.addEventListener("resize",()=>chart.resize());
+renderTf();renderList();load();loadQuotes();
+</script>
+</body>
+</html>
